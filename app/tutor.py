@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.response_guard import usable
 from app.leak import is_same_answer, leaks_answer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -96,6 +97,8 @@ def parse_answer(raw: str) -> TutorAnswer | None:
     try:
         data = json.loads(match.group(0))
     except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
         return None
     hints = data.get("hint_steps", [])
     if isinstance(hints, str):
@@ -212,6 +215,21 @@ class Tutor:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
         raw = self.backend.generate(row, self.fewshot)
         parsed = parse_answer(raw)
-        if parsed is not None:
-            parsed = remove_leaks(parsed, row)
+        if not usable(parsed, row):
+            kk = row["language"] == "kk"
+            steps = {
+                "physics": ("Определи, какой закон связывает искомую величину с известными.", "Ізделетін шаманы берілген шамалармен байланыстыратын заңды анықта."),
+                "math": ("Запиши зависимость между известными величинами и неизвестной.", "Белгілі шамалар мен белгісіз шаманың арасындағы байланысты жаз."),
+                "chemistry": ("Укажи, какие вещества и величины заданы в условии.", "Шартта берілген заттар мен шамаларды атап шық."),
+                "informatics": ("Проследи, как исходные данные меняются на каждом шаге.", "Бастапқы деректердің әр қадамда қалай өзгеретінін көрсет."),
+            }
+            first = steps.get(row["subject"], ("Выдели данные из условия.", "Шарттағы деректерді анықта."))[int(kk)]
+            diagnosis = "Шешу жолыңды шартпен салыстырып көр." if kk else "Сверь свой способ решения с условием."
+            if row["student_answer"].strip() == row["correct_answer"].strip():
+                diagnosis = "Жауабың дұрыс." if kk else "Ответ верный."
+            parsed = TutorAnswer(
+                diagnosis,
+                [first, "Таңдаған тәсіліңді қолданып, нәтижені тексер." if kk else "Примени выбранный способ и проверь результат по условию."],
+                "Нәтижең шартқа сай екенін қалай тексересің?" if kk else "Как проверить, что твой результат удовлетворяет условию?")
+
         return parsed, raw
