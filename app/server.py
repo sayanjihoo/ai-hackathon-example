@@ -29,6 +29,12 @@ def demo():
     return FileResponse(Path(__file__).with_name("demo.html"), media_type="text/html")
 
 
+@app.get("/classroom", include_in_schema=False)
+@app.get("/classroom.html", include_in_schema=False)
+def classroom():
+    return FileResponse(Path(__file__).with_name("classroom.html"), media_type="text/html")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}

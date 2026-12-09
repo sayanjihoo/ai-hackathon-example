@@ -37,6 +37,17 @@ jobs:
           page.raise_for_status()
           assert 'text/html' in page.headers['Content-Type']
           assert "fetch('/tutor'" in page.text and 'Қазақша' in page.text
+          workshop = requests.get(root + '/classroom', timeout=5)
+          workshop.raise_for_status()
+          assert "metod-journal-v1" in workshop.text
+          for language, expected in [('ru', 'Величина верна'), ('kk', 'Шаманың мәні дұрыс')]:
+              converted = requests.post(root + '/tutor', timeout=30, json={
+                  'subject':'physics', 'language':language,
+                  'task':'Найди скорость.' if language == 'ru' else 'Жылдамдықты тап.',
+                  'student_answer':'36 км/ч', 'correct_answer':'10 м/с'
+              })
+              converted.raise_for_status()
+              assert converted.json()['diagnosis'].startswith(expected)
           cases = [
               ('ru', 'Резисторы на 6 и 12 Ом соединены параллельно. К этому участку последовательно подключён резистор на 5 Ом. Найди общее сопротивление.', '23 Ом', '9 Ом'),
               ('kk', 'Кедергілері 8 және 24 Ом болатын резисторлар параллель жалғанған. Осы бөлікке 4 Ом резистор тізбектей жалғанды. Жалпы кедергіні тап.', '36 Ом', '10 Ом'),

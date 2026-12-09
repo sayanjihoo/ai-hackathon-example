@@ -20,6 +20,7 @@ from pathlib import Path
 
 from app.concept_feedback import coaching_for
 from app.response_guard import usable
+from app.quantity_feedback import feedback as quantity_feedback
 from app.leak import is_same_answer, leaks_answer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -215,6 +216,9 @@ class Tutor:
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
         raw = self.backend.generate(row, self.fewshot)
+        quantity = quantity_feedback(row)
+        if quantity is not None:
+            return TutorAnswer(*quantity), raw
         parsed = parse_answer(raw)
         if not usable(parsed, row):
             coaching = coaching_for(row)
