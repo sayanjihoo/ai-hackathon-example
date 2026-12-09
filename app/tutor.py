@@ -15,6 +15,7 @@ import csv
 import json
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,28 @@ from app.leak import is_same_answer, leaks_answer
 ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8")
 DEFAULT_MODEL_ID = "Qwen/Qwen3.5-0.8B"
+COACHING_PROMPTS = {
+    "ru": (
+        "Ты школьный репетитор. Отвечай только по-русски и только JSON с полями "
+        "diagnosis, hint_steps, check_question. Начни с конкретного правила и объясни, "
+        "что в ответе ученика с ним расходится. Если ход ученика неизвестен, назови "
+        "проверяемое расхождение без догадки о его действиях. Если ответ верен, "
+        "подтверди его и объясни метод. Дай два или три разных действия по этой задаче "
+        "и один вопрос о проверке метода. Не пиши результат цифрами, словами, "
+        "в других единицах или эквивалентным выражением. Описывай величины словами. "
+        "Пример показывает формат. Применяй правила текущей задачи."
+    ),
+    "kk": (
+        "Сен оқушыға көмектесетін мұғалімсің. Тек қазақша жаз. JSON пішімінде "
+        "diagnosis, hint_steps, check_question өрістерін толтыр. Алдымен есепке "
+        "қатысты нақты ережені ата. Оқушының жауабы сол ережеге қалай қайшы келетінін "
+        "түсіндір. Оқушының шешу жолы белгісіз болса, оның әрекетін болжама. Жауабы "
+        "дұрыс болса, оны раста да тәсілді түсіндір. Осы есепке қатысты екі немесе "
+        "үш бөлек қадам ұсын. Тәсілді тексеруге арналған бір сұрақ қой. Нәтижені "
+        "цифрмен, сөзбен, басқа өлшем бірлігімен немесе мәндес өрнекпен берме. "
+        "Шамаларды сөзбен ата. Мысал жауаптың пішімін көрсетеді, ал ережені осы есепке сай таңда."
+    ),
+}
 
 
 @dataclass
@@ -79,12 +102,59 @@ def reference_json(row: dict) -> str:
     }, ensure_ascii=False)
 
 
+def task_terms(task: str) -> Counter[str]:
+    words = re.findall(r"[а-яёәіңғүұқөһ]{4,}", task.casefold())
+    return Counter(word[:5] for word in words)
+
+
+class CoachingExamples:
+    def __init__(self, path: Path):
+        self.groups = {}
+        with path.open(encoding="utf-8") as source:
+            for row in csv.DictReader(source):
+                answer = parse_answer(reference_json(row))
+                if answer is None or not usable(answer, row):
+                    continue
+                terms = task_terms(row["task"])
+                if terms:
+                    key = (row["language"], row["subject"], row["is_correct"] == "true")
+                    self.groups.setdefault(key, []).append((row, terms))
+
+    def select(self, row: dict) -> list[dict]:
+        correct = is_same_answer(row["student_answer"], row["correct_answer"])
+        pool = self.groups.get((row["language"], row["subject"], correct), ())
+        terms = task_terms(row["task"])
+        best, best_score = None, 0.0
+        for example, example_terms in pool:
+            if row["task"].strip() == example["task"].strip():
+                continue
+            overlap = len(terms.keys() & example_terms.keys())
+            if overlap < 2:
+                continue
+            score = overlap / (len(terms) * len(example_terms)) ** 0.5
+            if score > best_score:
+                best, best_score = example, score
+        return [best] if best is not None else []
+
+
+def coaching_request(row: dict) -> str:
+    verified = is_same_answer(row["student_answer"], row["correct_answer"])
+    if row["language"] == "kk":
+        status = "Оқушының жауабы дұрыс." if verified else "Оқушының жауабы дұрыс емес."
+        request = (f"Пән коды: {row['subject']}\nЕсеп: {row['task']}\n"
+                   f"Дұрыс жауап: {row['correct_answer']}\nОқушының жауабы: {row['student_answer']}")
+    else:
+        status = "Ответ ученика верен." if verified else "Ответ ученика неверен."
+        request = user_message(row)
+    return f"{request}\n{status}"
+
+
 def build_messages(row: dict, fewshot: list[dict]) -> list[dict]:
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": COACHING_PROMPTS.get(row["language"], SYSTEM_PROMPT)}]
     for ex in fewshot:
-        messages.append({"role": "user", "content": user_message(ex)})
+        messages.append({"role": "user", "content": coaching_request(ex)})
         messages.append({"role": "assistant", "content": reference_json(ex)})
-    messages.append({"role": "user", "content": user_message(row)})
+    messages.append({"role": "user", "content": coaching_request(row)})
     return messages
 
 
@@ -209,11 +279,12 @@ class Tutor:
         name = backend or os.getenv("TUTOR_BACKEND", "rule")
         self.backend = BACKENDS[name]()
         k = int(os.getenv("FEWSHOT_K", "2")) if fewshot_k is None else fewshot_k
-        self.fewshot = load_fewshot(k=k)
+        self.examples = CoachingExamples(ROOT / "data" / "train.csv") if name != "rule" and k > 0 else None
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
-        raw = self.backend.generate(row, self.fewshot)
+        fewshot = self.examples.select(row) if self.examples else []
+        raw = self.backend.generate(row, fewshot)
         parsed = parse_answer(raw)
         if not usable(parsed, row):
             kk = row["language"] == "kk"
