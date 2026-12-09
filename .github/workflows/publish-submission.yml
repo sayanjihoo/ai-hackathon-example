@@ -54,6 +54,8 @@ jobs:
           import shutil
           from pathlib import Path
 
+          import kagglehub
+
           path = Path(kagglehub.notebook_output_download(os.environ['KAGGLE_NOTEBOOK'], path='model.gguf'))
           if path.is_dir():
               path = path / 'model.gguf'
