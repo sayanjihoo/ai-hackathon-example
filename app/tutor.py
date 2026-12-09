@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.concept_feedback import coaching_for
 from app.response_guard import usable
 from app.leak import is_same_answer, leaks_answer
 
@@ -208,7 +209,7 @@ class Tutor:
     def __init__(self, backend: str | None = None, fewshot_k: int | None = None):
         name = backend or os.getenv("TUTOR_BACKEND", "rule")
         self.backend = BACKENDS[name]()
-        k = int(os.getenv("FEWSHOT_K", "2")) if fewshot_k is None else fewshot_k
+        k = int(os.getenv("FEWSHOT_K", "0")) if fewshot_k is None else fewshot_k
         self.fewshot = load_fewshot(k=k)
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
@@ -216,6 +217,13 @@ class Tutor:
         raw = self.backend.generate(row, self.fewshot)
         parsed = parse_answer(raw)
         if not usable(parsed, row):
+            coaching = coaching_for(row)
+            if coaching is not None:
+                diagnosis = coaching.diagnosis
+                if is_same_answer(row["student_answer"], row["correct_answer"]):
+                    confirmation = "Жауабың дұрыс." if row["language"] == "kk" else "Ответ верный."
+                    diagnosis = f"{confirmation} {diagnosis}"
+                return TutorAnswer(diagnosis, list(coaching.steps), coaching.question), raw
             kk = row["language"] == "kk"
             steps = {
                 "physics": ("Определи, какой закон связывает искомую величину с известными.", "Ізделетін шаманы берілген шамалармен байланыстыратын заңды анықта."),
