@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Подсказки по школьным задачам на русском и казахском."><title>ИИ-репетитор</title>
+<meta name="description" content="Подсказки по школьным задачам на русском и казахском."><title>Metod · Практикум</title>
 <style>
   :root { color-scheme: light; --ink:#193530; --muted:#4f6a63; --line:#cddcd2; --paper:#f5f8f0; --accent:#155a4b; }
   * { box-sizing:border-box; }
@@ -43,18 +43,22 @@
   .section li + li { margin-top:7px; }
   @media (max-width:760px) { .wrap { padding:20px 16px 32px; } .grid { grid-template-columns:1fr; } .card { padding:19px; border-radius:18px; } header { padding-bottom:26px; } h1 { margin-bottom:24px; } }
   @media (max-width:380px) { .pair { grid-template-columns:1fr; gap:0; } }
-</style>
+</style><link rel="stylesheet" href="/studio.css">
 </head>
 <body>
 <main class="wrap">
 <header>
-  <div class="brand"><span class="mark" aria-hidden="true">↗</span><span data-text="brand">ИИ-репетитор</span></div>
+  <div class="brand"><span class="mark" aria-hidden="true">∿</span><b>Metod</b></div>
   <nav class="switch" aria-label="Язык интерфейса">
     <button type="button" lang="kk" data-lang="kk" aria-pressed="false">Қазақша</button>
     <button type="button" lang="ru" data-lang="ru" aria-pressed="true">Русский</button>
   </nav>
 </header>
-<h1 data-text="title">Разбери ход решения</h1>
+<nav class="modes"><button id="practiceTab" aria-pressed="true"></button><button id="customTab" aria-pressed="false"></button></nav>
+<section id="studio"><h1 id="studioTitle"></h1><div id="topics" class="topics"></div>
+<div class="desk"><article class="sheet"><div class="figure"><canvas id="drawing" width="880" height="336"></canvas></div><div class="paper"><p id="subjectLabel" class="over"></p><h2 id="lessonTitle"></h2><p id="story"></p></div></article>
+<section class="coach" aria-live="polite"><div class="rail"><span id="coachTag"></span><span id="count"></span></div><div class="meter"><i></i></div><h2 id="ask"></h2><div id="choices"></div><div id="feedback"></div><button id="advance" class="primary" hidden></button></section></div></section>
+<section id="custom" hidden><h1 data-text="title">Разбери ход решения</h1>
 <div class="grid">
   <section class="card" aria-labelledby="input-heading">
     <div class="card-header">
@@ -95,8 +99,8 @@
     </div>
   </section>
 </div>
-</main>
+</section></main>
 <script type="module" src="/tutor.mjs"></script>
 
-</body>
+<script type="module" src="/studio.mjs"></script></body>
 </html>
