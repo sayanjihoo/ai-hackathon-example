@@ -16,10 +16,10 @@ jobs:
     timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
-      BENCHMARK_RUN: '48384198035'
+      BENCHMARK_RUN: '48391254559'
       KAGGLE_NOTEBOOK: sayan2009/notebook6b339dc57f/versions/1
       MODEL_SHA256: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
-      RELEASE_TAG: hackathon-v1
+      RELEASE_TAG: hackathon-v2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -73,5 +73,5 @@ jobs:
             git push origin HEAD:main
           fi
           gh release create "$RELEASE_TAG" model.gguf BENCH_REPORT.md --target "$(git rev-parse HEAD)" \
-            --title 'Қадам AI — Hackathon submission' \
+            --title 'Қадам AI — Hackathon submission v2' \
             --notes-file <(printf 'Kaggle notebook: https://www.kaggle.com/code/sayan2009/notebook6b339dc57f\n\nGGUF SHA-256: `%s`\n' "$MODEL_SHA256")
