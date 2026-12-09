@@ -29,6 +29,7 @@ function draw(key){
 }
 function btn(text,action){const b=document.createElement('button');b.type='button';b.className='option';b.textContent=text;b.onclick=action;return b}
 function render(focus=false){
+ document.getElementById('labLink').textContent=lang==='kk'?'Тәсілді жаңа есепте қолдану ↗':'Практика переноса ↗';
  const u=ui[lang],l=lessons[topic],t=l[lang],s=states[topic];
  $('practiceTab').textContent=u[0];$('customTab').textContent=u[1];$('studioTitle').textContent=u[2];
  $('topics').replaceChildren(...lessons.map((item,i)=>{const b=btn(item[lang][0],()=>{topic=i;render()});b.className='';b.setAttribute('aria-pressed',String(i===topic));return b}));
