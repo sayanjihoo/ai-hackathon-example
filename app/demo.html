@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ИИ-репетитор</title>
+<style>
+  :root { color-scheme: light; --ink:#193530; --muted:#4f6a63; --line:#cddcd2; --paper:#f5f8f0; --accent:#155a4b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:system-ui,sans-serif; font-size:16px; }
+  .wrap { max-width:1136px; margin:auto; padding:30px 28px 56px; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:0 0 35px; gap:16px; }
+  .brand { font-size:15px; font-weight:700; display:flex; align-items:center; gap:11px; }
+  .mark { display:grid; place-items:center; width:35px; height:35px; border-radius:50%; background:var(--accent); color:white; font-size:19px; }
+  .switch { display:flex; padding:3px; border:1px solid var(--line); border-radius:12px; }
+  .switch button { border:0; background:transparent; color:var(--accent); padding:7px 11px; border-radius:8px; cursor:pointer; }
+  .switch button[aria-pressed="true"] { background:var(--accent); color:white; }
+  h1 { max-width:650px; font-size:clamp(36px,7vw,66px); letter-spacing:-.065em; line-height:1.04; margin:0 0 37px; }
+  .grid { display:grid; grid-template-columns:1.08fr 1fr; gap:20px; align-items:start; }
+  .card { padding:26px; border:1px solid var(--line); border-radius:24px; background:white; min-width:0; }
+  .output { background:#e7f2e9; min-height:330px; }
+  .card-header { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:20px; }
+  h2 { font-size:23px; margin:0; line-height:1.2; letter-spacing:-.045em; }
+  label { display:block; font-weight:650; font-size:14px; margin:0 0 6px; }
+  .field { margin-bottom:15px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  input,textarea,select,button { font:inherit; }
+  input,textarea,select { width:100%; border:1px solid var(--line); border-radius:10px; padding:10px 11px; color:var(--ink); background:#fbfcfa; }
+  textarea { min-height:108px; resize:vertical; }
+  :focus-visible { outline:3px solid #418d76; outline-offset:2px; }
+  .sample { color:var(--accent); background:transparent; border:1px solid var(--line); padding:7px 10px; border-radius:9px; cursor:pointer; font-size:14px; }
+  .primary { color:white; background:var(--accent); border:0; width:100%; padding:12px; border-radius:10px; cursor:pointer; font-weight:700; }
+  .primary:disabled { opacity:.64; cursor:wait; }
+  .hint { font-size:14px; color:var(--muted); line-height:1.5; margin:6px 0 0; }
+  #status { margin:0; color:var(--muted); line-height:1.5; }
+  #status[data-error] { color:#9b2929; }
+  .section + .section { margin-top:18px; border-top:1px solid #bed5c5; padding-top:16px; }
+  h3 { font-size:14px; margin:0 0 6px; color:#215f4e; }
+  .section p,.section ol { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+  .section ol { padding-left:24px; }
+  .section li + li { margin-top:7px; }
+  @media (max-width:760px) { .wrap { padding:20px 16px 32px; } .grid { grid-template-columns:1fr; } .card { padding:19px; border-radius:18px; } header { padding-bottom:26px; } h1 { margin-bottom:24px; } }
+  @media (max-width:380px) { .pair { grid-template-columns:1fr; gap:0; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">↗</span><span data-text="brand">ИИ-репетитор</span></div>
+  <nav class="switch" aria-label="Язык интерфейса">
+    <button type="button" lang="kk" data-lang="kk" aria-pressed="false">Қазақша</button>
+    <button type="button" lang="ru" data-lang="ru" aria-pressed="true">Русский</button>
+  </nav>
+</header>
+<h1 data-text="title">Разбери ход решения</h1>
+<div class="grid">
+  <section class="card" aria-labelledby="input-heading">
+    <div class="card-header">
+      <h2 id="input-heading" data-text="input">Задача</h2>
+      <button class="sample" id="sample" type="button" data-text="sample">Загрузить пример</button>
+    </div>
+    <form id="problem">
+      <div class="pair">
+        <div class="field"><label for="subject" data-text="subject">Предмет</label><select id="subject" name="subject">
+          <option value="math" data-text="math">Математика</option>
+          <option value="physics" data-text="physics">Физика</option>
+          <option value="chemistry" data-text="chemistry">Химия</option>
+          <option value="informatics" data-text="informatics">Информатика</option>
+        </select></div>
+        <div class="field"><label for="language" data-text="language">Язык задачи</label><select id="language" name="language">
+          <option value="kk" lang="kk">Қазақша</option><option value="ru" lang="ru" selected>Русский</option>
+        </select></div>
+      </div>
+      <div class="field"><label for="task" data-text="task">Условие</label><textarea id="task" name="task" maxlength="3000" required></textarea></div>
+      <div class="pair">
+        <div class="field"><label for="student" data-text="student">Ответ ученика</label><input id="student" name="student_answer" maxlength="500" required></div>
+        <div class="field"><label for="correct" data-text="correct">Эталон для проверки</label><input id="correct" name="correct_answer" type="password" autocomplete="off" aria-describedby="reference-note" maxlength="500" required></div>
+      </div>
+      <p class="field hint" id="reference-note" data-text="reference">Эталон вводит преподаватель. В подсказках он не отображается.</p>
+      <button class="primary" id="submit" type="submit" data-text="submit">Получить подсказку</button>
+    </form>
+  </section>
+  <section class="card output" aria-labelledby="output-heading">
+    <div class="card-header"><h2 id="output-heading" data-text="output">Разбор репетитора</h2></div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="result" hidden>
+      <div class="section"><h3 data-text="diagnosis">Что проверить</h3><p id="diagnosis"></p></div>
+      <div class="section"><h3 data-text="steps">Подсказки</h3><ol id="steps"></ol></div>
+      <div class="section"><h3 data-text="question">Самопроверка</h3><p id="question"></p></div>
+    </div>
+  </section>
+</div>
+</main>
+<script>
+  const words = {
+    ru: {brand:'ИИ-репетитор', title:'Разбери ход решения', input:'Задача', sample:'Загрузить пример', subject:'Предмет',
+      math:'Математика', physics:'Физика', chemistry:'Химия', informatics:'Информатика', language:'Язык задачи',
+      task:'Условие', student:'Ответ ученика', correct:'Эталон для проверки', reference:'Эталон вводит преподаватель. В подсказках он не отображается.',
+      submit:'Получить подсказку', output:'Разбор репетитора', diagnosis:'Что проверить', steps:'Подсказки', question:'Самопроверка',
+      idle:'Введи задачу и ответ ученика или загрузи пример.', loading:'Репетитор разбирает задачу…', done:'Разбор готов.',
+      error:'Не удалось получить разбор. Проверь, что репетитор запущен, и повтори попытку.', required:'Заполни все поля.'},
+    kk: {brand:'ЖИ-репетитор', title:'Шешу жолын талда', input:'Есеп', sample:'Мысалды жүктеу', subject:'Пән',
+      math:'Математика', physics:'Физика', chemistry:'Химия', informatics:'Информатика', language:'Есептің тілі',
+      task:'Есептің шарты', student:'Оқушының жауабы', correct:'Тексеруге арналған жауап', reference:'Дұрыс жауапты мұғалім енгізеді. Ол кеңестерде көрсетілмейді.',
+      submit:'Кеңес алу', output:'Репетитордың талдауы', diagnosis:'Нені тексеру керек?', steps:'Кеңестер', question:'Өзіндік тексеру',
+      idle:'Есеп пен оқушының жауабын енгіз немесе мысалды жүкте.', loading:'Репетитор есепті талдап жатыр…', done:'Талдау дайын.',
+      error:'Талдау алынбады. Репетитордың іске қосылғанын тексеріп, қайта көр.', required:'Барлық өрісті толтыр.'}
+  };
+  const tasks = {
+    ru: {task:'Резисторы на 6 и 12 Ом соединены параллельно. К этому участку последовательно подключён резистор на 5 Ом. Найди общее сопротивление.', student_answer:'23 Ом', correct_answer:'9 Ом'},
+    kk: {task:'Кедергілері 8 және 24 Ом болатын резисторлар параллель жалғанған. Осы бөлікке 4 Ом резистор тізбектей жалғанды. Жалпы кедергіні тап.', student_answer:'36 Ом', correct_answer:'10 Ом'}
+  };
+  const form = document.querySelector('#problem');
+  const submit = document.querySelector('#submit');
+  const result = document.querySelector('#result');
+  const status = document.querySelector('#status');
+  let locale = 'ru';
+  let state = 'idle';
+
+  function showState(next) {
+    state = next;
+    status.textContent = words[locale][next];
+    status.toggleAttribute('data-error', next === 'error' || next === 'required');
+    status.hidden = next === 'done';
+  }
+
+  document.querySelectorAll('[data-lang]').forEach(button => button.addEventListener('click', () => {
+    locale = button.dataset.lang;
+    document.documentElement.lang = locale;
+    document.querySelectorAll('[data-lang]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    document.querySelectorAll('[data-text]').forEach(item => { item.textContent = words[locale][item.dataset.text]; });
+    if (!form.elements.task.value) form.elements.language.value = locale;
+    showState(state);
+  }));
+
+  document.querySelector('#sample').addEventListener('click', () => {
+    form.elements.language.value = locale;
+    form.elements.subject.value = 'physics';
+    for (const [name, value] of Object.entries(tasks[locale])) form.elements.namedItem(name).value = value;
+    result.hidden = true;
+    showState('idle');
+    form.elements.task.focus();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const payload = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    result.hidden = true;
+    if (Object.values(payload).some(value => !value)) { showState('required'); return; }
+    submit.disabled = true;
+    form.setAttribute('aria-busy', 'true');
+    document.querySelector('#sample').disabled = true;
+    showState('loading');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 32000);
+    try {
+      const response = await fetch('/tutor', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), signal:controller.signal
+      });
+      if (!response.ok) throw new Error('Tutor request failed');
+      const answer = await response.json();
+      if (!answer.diagnosis || !answer.check_question || !Array.isArray(answer.hint_steps) || answer.hint_steps.length < 2) {
+        throw new Error('Invalid tutor response');
+      }
+      document.querySelector('#diagnosis').textContent = answer.diagnosis;
+      document.querySelector('#question').textContent = answer.check_question;
+      const steps = answer.hint_steps.map(step => {
+        const li = document.createElement('li');
+        li.textContent = step;
+        return li;
+      });
+      document.querySelector('#steps').replaceChildren(...steps);
+      result.lang = payload.language;
+      result.hidden = false;
+      showState('done');
+    } catch {
+      showState('error');
+    } finally {
+      clearTimeout(timer);
+      document.querySelector('#sample').disabled = false;
+      submit.disabled = false;
+      form.removeAttribute('aria-busy');
+    }
+  });
+  showState('idle');
+</script>
+</body>
+</html>
