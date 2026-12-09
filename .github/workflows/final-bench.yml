@@ -1,0 +1,61 @@
+name: Final model benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Almaty
+      KAGGLE_NOTEBOOK: sayan2009/notebook6b339dc57f/versions/1
+      MODEL_SHA256: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and verify the trained model
+        run: |
+          python -m pip install -r requirements.txt kagglehub
+          python - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+
+          import kagglehub
+
+          model = Path(kagglehub.notebook_output_download(os.environ['KAGGLE_NOTEBOOK'], path='model.gguf'))
+          if model.is_dir():
+              model = model / 'model.gguf'
+          destination = Path('models/model.gguf')
+          destination.parent.mkdir(exist_ok=True)
+          shutil.copyfile(model, destination)
+          PY
+          printf '%s  models/model.gguf\n' "$MODEL_SHA256" | sha256sum --check
+      - name: Build the competition container
+        run: make docker-build
+      - name: Serve the model and run the full benchmark
+        run: |
+          docker run --detach --name tutor-bench --cpus=4 --memory=8g --memory-swap=8g \
+            -p 127.0.0.1:8000:8000 ai-tutor:dev
+          curl --fail --silent --show-error --retry 60 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8000/health
+          python -m bench.run_bench --url http://127.0.0.1:8000 --csv data/check.csv --examples 0
+      - name: Collect container logs
+        if: failure()
+        run: |
+          if docker container inspect tutor-bench >/dev/null 2>&1; then
+            docker logs tutor-bench
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-benchmark
+          path: |
+            BENCH_REPORT.md
+            bench_results.json
+          if-no-files-found: error
