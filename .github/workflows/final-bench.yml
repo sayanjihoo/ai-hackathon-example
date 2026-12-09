@@ -46,8 +46,17 @@ jobs:
         run: |
           docker run --detach --name tutor-bench --cpus=4 --memory=8g --memory-swap=8g \
             -p 127.0.0.1:8000:8000 ai-tutor:dev
-          curl --fail --silent --show-error --retry 60 --retry-connrefused --retry-delay 1 \
-            http://127.0.0.1:8000/health
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' tutor-bench)" != true ]; then
+              docker logs tutor-bench
+              exit 1
+            fi
+            sleep 1
+          done
+          curl --fail --silent --show-error --max-time 2 http://127.0.0.1:8000/health
           python -m bench.run_bench --url http://127.0.0.1:8000 --csv data/check.csv --examples 0
       - name: Collect container logs
         if: failure()
