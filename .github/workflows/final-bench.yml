@@ -3,7 +3,7 @@ name: Final model benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [concept-coaching]
+    branches: [concept-coaching-short-context]
     paths: ['.github/workflows/final-bench.yml']
 
 permissions:
