@@ -1,0 +1,10 @@
+{
+  "name": "qadam-tutor-web",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {
+    "@wllama/wllama": "4.0.0",
+    "@wllama/wllama-compat": "4.0.0"
+  }
+}

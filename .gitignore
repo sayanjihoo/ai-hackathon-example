@@ -1,8 +1,0 @@
-__pycache__/
-*.pyc
-.venv/
-bench_results.json
-models/*
-!models/.gitkeep
-*.gguf
-*.safetensors
