@@ -1,4 +1,4 @@
-name: Chemistry against v4 offline
+name: Chemistry against v4 offline, including inverse problems
 on:
   push:
     branches: [chemistry-v5]
