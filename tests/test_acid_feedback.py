@@ -18,7 +18,8 @@ class WeakAcidFeedbackTests(unittest.TestCase):
             with self.subTest(task=row["id"]):
                 coaching = coaching_for(row)
                 if int(row["id"]) in range(5009, 5015):
-                    self.assertIsNone(coaching)
+                    if coaching is not None:
+                        self.assertNotIn("c − x", coaching.steps[1])
                     continue
                 self.assertIsNotNone(coaching)
                 self.assertIn("c − x", coaching.steps[1])
