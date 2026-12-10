@@ -1,77 +1,43 @@
-name: Publish benchmarked submission
-
+name: Publish verified hint submission
 on:
-  workflow_dispatch:
   push:
     branches: [main]
     paths: ['.github/workflows/publish-submission.yml']
-
+  workflow_dispatch:
 permissions:
   actions: read
   contents: write
-
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
-      BENCHMARK_RUN: '48391254559'
-      KAGGLE_NOTEBOOK: sayan2009/notebook6b339dc57f/versions/1
-      MODEL_SHA256: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
-      RELEASE_TAG: hackathon-v2
+      RUN: '48506584014'
+      TESTED: 60acfd3cb22300408a5c9e2c51d483d605676a29
+      MODEL: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Retrieve the verified benchmark report
+          fetch-depth: 0
+      - name: Verify benchmark and submission files
         run: |
-          gh run watch "$BENCHMARK_RUN" --exit-status --interval 15
-          gh run download "$BENCHMARK_RUN" --name final-benchmark --dir "$RUNNER_TEMP/final-benchmark"
+          test "$(gh run view "$RUN" --json conclusion --jq .conclusion)" = success
+          test "$(gh run view "$RUN" --json headSha --jq .headSha)" = "$TESTED"
+          git diff --exit-code "$TESTED" HEAD -- app docker Dockerfile requirements.txt data prompts kaggle bench
+          gh run download "$RUN" --name hint-pair --dir "$RUNNER_TEMP/pair"
+          cmp BENCH_REPORT.md "$RUNNER_TEMP/pair/candidate-check.md"
           python - <<'PY'
-          import json
-          import os
+          import os,json
           from pathlib import Path
-
-          folder = Path(os.environ['RUNNER_TEMP']) / 'final-benchmark'
-          result = json.loads((folder / 'bench_results.json').read_text())
-          metrics = result['metrics']
-          print(json.dumps(metrics, indent=2))
-          assert metrics['records'] == 100
-          assert len(result['answers']) == 100
-          assert os.environ['MODEL_SHA256'] in (folder / 'BENCH_REPORT.md').read_text()
-          assert metrics['json_ok'] == 1, 'Some responses are missing or invalid'
-          assert metrics['leak'] == 0, 'The benchmark detected answer leakage'
-          assert metrics['lang_ok'] == 1, 'Some responses failed the language check'
-          assert metrics['latency_avg_s'] <= 10, 'The average latency exceeds the competition limit'
+          d=Path(os.environ['RUNNER_TEMP'])/'pair'
+          for test,n in [('check',100),('transfer',16),('new',24),('extra',12)]:
+              a,b=(json.loads((d/f'{v}-{test}.json').read_text())['metrics'] for v in ('candidate','baseline'))
+              assert a['records']==b['records']==n
+              assert a['leak']==0 and a['json_ok']==a['lang_ok']==1
+              assert a['latency_avg_s']<=b['latency_avg_s']
           PY
-      - name: Download the exact model used in the benchmark
+          gh release download hackathon-v2 -p model.gguf
+          echo "$MODEL  model.gguf" | sha256sum -c
+      - name: Publish model, official report and bilingual evaluation
         run: |
-          python -m pip install kagglehub
-          python - <<'PY'
-          import os
-          import shutil
-          from pathlib import Path
-
-          import kagglehub
-
-          path = Path(kagglehub.notebook_output_download(os.environ['KAGGLE_NOTEBOOK'], path='model.gguf'))
-          if path.is_dir():
-              path = path / 'model.gguf'
-          shutil.copyfile(path, 'model.gguf')
-          PY
-          printf '%s  model.gguf\n' "$MODEL_SHA256" | sha256sum --check
-      - name: Commit the report and publish the release
-        run: |
-          cp "$RUNNER_TEMP/final-benchmark/BENCH_REPORT.md" BENCH_REPORT.md
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add BENCH_REPORT.md
-          if ! git diff --cached --quiet; then
-            git commit -m 'Add full benchmark report for the submitted GGUF'
-            git push origin HEAD:main
-          fi
-          gh release create "$RELEASE_TAG" model.gguf BENCH_REPORT.md --target "$(git rev-parse HEAD)" \
-            --title 'Қадам AI — Hackathon submission v2' \
-            --notes-file <(printf 'Kaggle notebook: https://www.kaggle.com/code/sayan2009/notebook6b339dc57f\n\nGGUF SHA-256: `%s`\n' "$MODEL_SHA256")
+          gh release create hackathon-v3 model.gguf BENCH_REPORT.md experiments/hints/RESULTS.md --target "$GITHUB_SHA" --title 'hackathon-v3 — проверенные предметные подсказки' --notes-file experiments/hints/RESULTS.md
