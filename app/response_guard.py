@@ -22,16 +22,17 @@ def markers():
     return {lang: vocab[lang] - vocab[other] for lang, other in (("kk","ru"),("ru","kk"))}
 
 
+def usable_part(part, row):
+    lang = row["language"]
+    other = "ru" if lang == "kk" else "kk"
+    tokens = words(part)
+    lex = markers()
+    return bool(tokens & lex[lang] and not tokens & lex[other]
+                and not re.search(r"\d", part) and not leaks_answer(part, row["correct_answer"]))
+
+
 def usable(answer, row):
     if answer is None or not 2 <= len(answer.hint_steps) <= 4:
         return False
-    lang = row["language"]
-    other = "ru" if lang == "kk" else "kk"
-    lex = markers()
-    for part in (answer.diagnosis, *answer.hint_steps, answer.check_question):
-        tokens = words(part)
-        if not tokens & lex[lang] or tokens & lex[other]:
-            return False
-        if re.search(r"\d", part) or leaks_answer(part, row["correct_answer"]):
-            return False
-    return True
+    return all(usable_part(part, row) for part in
+               (answer.diagnosis, *answer.hint_steps, answer.check_question))

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.concept_feedback import coaching_for
-from app.response_guard import usable
+from app.response_guard import usable, usable_part
 from app.leak import is_same_answer, leaks_answer
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -191,10 +191,11 @@ class LlamaCppBackend:
         self.url = os.getenv("LLAMA_URL", "http://127.0.0.1:8081") + "/v1/chat/completions"
         self.max_tokens = int(os.getenv("MAX_NEW_TOKENS", "256"))
 
-    def generate(self, row: dict, fewshot: list[dict]) -> str:
+    def generate(self, row: dict, fewshot: list[dict], *, diagnosis_only: bool = False) -> str:
         resp = self.requests.post(self.url, timeout=60, json={
             "messages": build_messages(row, fewshot),
             "temperature": 0, "max_tokens": self.max_tokens,
+            **({"stop": ['"hint_steps"']} if diagnosis_only else {}),
             # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно
             "chat_template_kwargs": {"enable_thinking": False},
         })
@@ -214,10 +215,27 @@ class Tutor:
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
+        coaching = coaching_for(row)
+        if coaching and isinstance(self.backend, LlamaCppBackend):
+            raw = self.backend.generate(row, self.fewshot, diagnosis_only=True)
+            match = re.search(r'"diagnosis"\s*:\s*', raw)
+            diagnosis = coaching.diagnosis
+            if is_same_answer(row["student_answer"], row["correct_answer"]):
+                confirmation = "Жауабың дұрыс." if row["language"] == "kk" else "Ответ верный."
+                diagnosis = f"{confirmation} {diagnosis}"
+            elif match:
+                try:
+                    proposed, _ = json.JSONDecoder().raw_decode(raw[match.end():])
+                except ValueError:
+                    proposed = None
+                if isinstance(proposed, str) and usable_part(proposed, row) and not re.search(
+                    r"^(?:верно\b|правильно\b|ответ верный|ответ правильный|дұрыс\b|жауабың дұрыс[.!])", proposed, re.I
+                ):
+                    diagnosis = proposed
+            return TutorAnswer(diagnosis, list(coaching.steps), coaching.question), raw
         raw = self.backend.generate(row, self.fewshot)
         parsed = parse_answer(raw)
         if not usable(parsed, row):
-            coaching = coaching_for(row)
             if coaching is not None:
                 diagnosis = coaching.diagnosis
                 if is_same_answer(row["student_answer"], row["correct_answer"]):
