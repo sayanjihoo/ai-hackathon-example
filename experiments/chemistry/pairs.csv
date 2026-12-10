@@ -1,0 +1,15 @@
+id,language,first,second,preferred
+5001,ru,baseline,candidate,candidate
+5002,kk,baseline,candidate,candidate
+5003,ru,candidate,baseline,candidate
+5004,kk,candidate,baseline,candidate
+5005,ru,baseline,candidate,candidate
+5006,kk,baseline,candidate,candidate
+5007,ru,baseline,candidate,candidate
+5008,kk,candidate,baseline,candidate
+5009,ru,baseline,candidate,tie
+5010,kk,baseline,candidate,tie
+5011,ru,candidate,baseline,tie
+5012,kk,baseline,candidate,tie
+5013,ru,baseline,candidate,tie
+5014,kk,candidate,baseline,tie
