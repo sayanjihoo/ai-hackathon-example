@@ -2,7 +2,7 @@ name: Verify released tutor from clean checkout
 on:
   push:
     branches: [main]
-    paths: ['scripts/prepare_model.py', '.github/workflows/verify-offline.yml']
+    paths: ['app/classroom.html', 'app/server.py', 'scripts/prepare_model.py', '.github/workflows/verify-offline.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,3 +32,33 @@ jobs:
               assert answer['diagnosis'] and 2 <= len(answer['hint_steps']) <= 4 and answer['check_question']
               print(row['language'], answer['hint_steps'][0])
           PY
+
+      - name: Exercise the bilingual browser form with the released model
+        run: |
+          docker stop tutor
+          docker run -d --name classroom -p 127.0.0.1:8000:8000 --cpus=4 --memory=8g ai-tutor:dev
+          python -m pip install playwright
+          python - <<'PYTEST'
+          import shutil, time, urllib.request
+          from playwright.sync_api import sync_playwright
+          for i in range(90):
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2).close()
+                  break
+              except OSError:
+                  time.sleep(1)
+          with sync_playwright() as driver:
+              browser = driver.chromium.launch(executable_path=shutil.which("google-chrome"), args=["--no-sandbox"])
+              page = browser.new_page()
+              page.goto("http://127.0.0.1:8000")
+              for lang in ["kk", "ru"]:
+                  page.select_option("#language", lang)
+                  page.click("#send")
+                  page.locator("#result").wait_for(state="visible", timeout=90000)
+                  assert page.locator("#steps li").count() >= 2
+                  assert page.locator("#question").inner_text().strip()
+              page.fill("#task", "Новая задача")
+              assert page.locator("#reference").input_value() == ""
+              assert page.locator("#result").is_hidden()
+              browser.close()
+          PYTEST

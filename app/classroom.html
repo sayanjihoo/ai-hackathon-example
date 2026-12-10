@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Қадам AI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2eb;color:#172e2a;font:17px/1.5 "Source Sans 3",system-ui,sans-serif}
+header,main{max-width:1080px;margin:auto;padding:22px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c8cec1}
+header strong{font-size:24px}main{display:grid;grid-template-columns:1.05fr 1fr;gap:24px}
+section{background:white;border-radius:16px;padding:clamp(18px,3vw,32px)}h1,h2,h3{line-height:1.17;margin:0 0 18px}h1,h2{font-size:28px}h3{font-size:18px;margin-top:22px}
+label{display:block;margin:14px 0 4px;font-weight:650}textarea,input,select,button{font:inherit}textarea,input,select{background:white;border:1px solid #929e94;border-radius:7px;padding:8px 12px;color:inherit}form input,form textarea,form select{width:100%}textarea{resize:vertical}
+button{cursor:pointer;background:#175948;color:white;border:0;border-radius:8px;padding:10px 16px}button:disabled{opacity:.65}details{margin:16px 0}summary{cursor:pointer}li{margin-bottom:12px}
+:focus-visible{outline:3px solid #a66419;outline-offset:2px}#feedback{align-self:start;border-top:5px solid #24614e}#status{color:#405749}
+@media(max-width:720px){main{grid-template-columns:1fr}header,main{padding:15px}}
+</style>
+<header><strong>Қадам AI</strong><select id="language" aria-label="Тіл / Язык"><option value="kk">Қазақша</option><option value="ru">Русский</option></select></header>
+<main><section><h1 data-t="taskTitle"></h1><form id="lesson">
+<label for="subject" data-t="subject"></label><select id="subject"></select>
+<label for="task" data-t="task"></label><textarea id="task" rows="4" required></textarea>
+<details id="teacher"><summary data-t="teacher"></summary><label for="reference" data-t="reference"></label><input type="password" id="reference" autocomplete="off" required></details>
+<label for="attempt" data-t="attempt"></label><input id="attempt" required autocomplete="off">
+<p><button id="send" data-t="send"></button></p></form></section>
+<section id="feedback"><h2 data-t="feedback"></h2><div role="status" id="status"></div><div id="result" hidden><h3 data-t="diagnosis"></h3><p id="diagnosis"></p><h3 data-t="steps"></h3><ol id="steps"></ol><h3 data-t="question"></h3><p id="question"></p></div></section></main>
+<script>
+const words={
+ kk:{taskTitle:'Есеп шығару',subject:'Пән',task:'Есептің шарты',teacher:'Мұғалімге',reference:'Тексеруге арналған дұрыс жауап',attempt:'Оқушының жауабы',send:'Көмек алу',feedback:'Репетитордың жауабы',diagnosis:'Нені тексеру керек?',steps:'Шешу қадамдары',question:'Тексеру сұрағы',empty:'Жауабыңды енгізіп, көмек сұра.',busy:'Репетитор жауабыңды тексеріп жатыр…',error:'Жауап алынбады. Қайта көр.',subjects:['Математика','Физика','Химия','Информатика'],sample:'sin(5x) = 0 теңдеуінің [−π; π] кесіндісінде неше түбірі бар?'},
+ ru:{taskTitle:'Разбор задачи',subject:'Предмет',task:'Условие задачи',teacher:'Для учителя',reference:'Эталон для проверки',attempt:'Ответ ученика',send:'Получить подсказку',feedback:'Ответ репетитора',diagnosis:'Что проверить',steps:'Шаги решения',question:'Вопрос для самопроверки',empty:'Введи свой ответ и запроси подсказку.',busy:'Репетитор разбирает ответ…',error:'Не удалось получить подсказку. Попробуй ещё раз.',subjects:['Математика','Физика','Химия','Информатика'],sample:'Сколько корней имеет уравнение sin(5x) = 0 на отрезке [−π; π]?'}
+};
+const el=id=>document.getElementById(id);
+const subjects=['math','physics','chemistry','informatics'];
+const drafts={};
+let active='kk';
+function render(lang){
+ const w=words[lang], d=drafts[lang]||{subject:'math',task:w.sample,reference:'11',attempt:'10'};
+ document.documentElement.lang=lang;
+ document.querySelectorAll('[data-t]').forEach(n=>n.textContent=w[n.dataset.t]);
+ el('subject').replaceChildren(...subjects.map((s,i)=>new Option(w.subjects[i],s)));
+ for(const k of ['subject','task','reference','attempt'])el(k).value=d[k];
+ el('result').hidden=true;el('status').textContent=w.empty;el('teacher').open=false;
+}
+el('language').onchange=()=>{
+ drafts[active]=Object.fromEntries(['subject','task','reference','attempt'].map(k=>[k,el(k).value]));
+ active=el('language').value;render(active);
+};
+function invalidate(){
+ el('result').hidden=true;el('status').textContent=words[active].empty;
+}
+el('lesson').oninput=event=>{
+ invalidate();
+ if(['task','subject'].includes(event.target.id)){el('reference').value='';el('teacher').open=true;}
+};
+el('reference').oninvalid=()=>el('teacher').open=true;
+el('lesson').onsubmit=async event=>{
+ event.preventDefault();
+ const w=words[active], payload={subject:el('subject').value,language:active,task:el('task').value.trim(),student_answer:el('attempt').value.trim(),correct_answer:el('reference').value.trim()};
+ if(!payload.task||!payload.student_answer||!payload.correct_answer){el('teacher').open=true;return;}
+ const controls=[...el('lesson').elements,el('language')];
+ controls.forEach(c=>c.disabled=true);el('result').hidden=true;el('status').textContent=w.busy;
+ try{
+  const response=await fetch('/tutor',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(!response.ok)throw Error();
+  const answer=await response.json();
+  if(!answer.diagnosis||!answer.check_question||!answer.hint_steps?.length)throw Error();
+  el('diagnosis').textContent=answer.diagnosis;el('question').textContent=answer.check_question;
+  el('steps').replaceChildren(...answer.hint_steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));
+  el('status').textContent='';el('result').hidden=false;el('teacher').open=false;
+ }catch{el('status').textContent=w.error;}finally{controls.forEach(c=>c.disabled=false);}
+};
+render(active);
+</script></html>

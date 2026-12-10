@@ -3,7 +3,10 @@
 Запуск: uvicorn app.server:app --host 0.0.0.0 --port 8000
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.tutor import Tutor
@@ -33,3 +36,8 @@ def answer(req: TutorRequest):
         # формат сломан: возвращаем пустой ответ, проверка засчитает 0
         return {"diagnosis": "", "hint_steps": [], "check_question": ""}
     return parsed.to_dict()
+
+
+@app.get("/", include_in_schema=False)
+def classroom():
+    return FileResponse(Path(__file__).with_name("classroom.html"), media_type="text/html")
