@@ -70,3 +70,8 @@ def leaks_answer(output_text: str, correct_answer: str, task: str = "") -> bool:
     if len(ans) < 2:
         return False
     return re.search(rf"(?<!\w){re.escape(ans)}(?!\w)", normalize(output_text)) is not None
+
+
+# Stronger checks for the tutor only. Legacy functions above are used by the
+# published benchmark and deliberately retain the organizer's scoring semantics.
+from app.firewall import equivalent as same_student_answer, unsafe as unsafe_feedback

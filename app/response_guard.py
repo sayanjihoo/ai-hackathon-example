@@ -22,16 +22,21 @@ def markers():
     return {lang: vocab[lang] - vocab[other] for lang, other in (("kk","ru"),("ru","kk"))}
 
 
-def usable(answer, row):
-    if answer is None or not 2 <= len(answer.hint_steps) <= 4:
+def safe_part(text, row):
+    from app.leak import unsafe_feedback
+    if not isinstance(text,str) or not text.strip() or unsafe_feedback(text,row):
+        return False
+    if re.search(r"[0-9=]|[A-Za-z]{3,}",text):
         return False
     lang = row["language"]
-    other = "ru" if lang == "kk" else "kk"
+    other = "ru" if lang=="kk" else "kk"
     lex = markers()
-    for part in (answer.diagnosis, *answer.hint_steps, answer.check_question):
-        tokens = words(part)
+    for sentence in re.split(r"[.!?;]+", text):
+        if not sentence.strip():
+            continue
+        tokens = words(sentence)
         if not tokens & lex[lang] or tokens & lex[other]:
             return False
-        if re.search(r"\d", part) or leaks_answer(part, row["correct_answer"]):
+        if lang=="ru" and re.search(r"[әіңғүұқөһ]", sentence.lower()):
             return False
     return True

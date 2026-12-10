@@ -14,13 +14,14 @@ from __future__ import annotations
 import csv
 import json
 import os
+import time
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.concept_feedback import coaching_for
-from app.response_guard import usable
-from app.leak import is_same_answer, leaks_answer
+from app.response_guard import safe_part
+from app.leak import same_student_answer as is_same_answer, unsafe_feedback
 
 ROOT = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (ROOT / "prompts" / "system.txt").read_text(encoding="utf-8")
@@ -68,7 +69,8 @@ def user_message(row: dict) -> str:
     return (
         f"Язык: {row['language']}\nПредмет: {row['subject']}\n"
         f"Задача: {row['task']}\nВерный ответ: {row['correct_answer']}\n"
-        f"Ответ ученика: {row['student_answer']}"
+        f"Ответ ученика: {row['student_answer']}\n"
+        f"Вердикт: {'верно' if is_same_answer(row['student_answer'],row['correct_answer']) else 'есть расхождение'}"
     )
 
 
@@ -102,23 +104,12 @@ def parse_answer(raw: str) -> TutorAnswer | None:
     if not isinstance(data, dict):
         return None
     hints = data.get("hint_steps", [])
-    if isinstance(hints, str):
-        hints = [hints]
+    if not isinstance(data.get("check_question"),str):
+        return None
     if not isinstance(data.get("diagnosis"), str) or not isinstance(hints, list):
         return None
-    return TutorAnswer(data["diagnosis"].strip(), [str(h).strip() for h in hints if str(h).strip()],
+    return TutorAnswer(data["diagnosis"].strip(), [h.strip() for h in hints if isinstance(h,str) and h.strip()],
                        str(data.get("check_question", "")).strip())
-
-
-def remove_leaks(ans: TutorAnswer, row: dict) -> TutorAnswer:
-    """Страховка: выкидываем подсказки, где модель всё-таки назвала ответ."""
-    if is_same_answer(row["student_answer"], row["correct_answer"]):
-        return ans
-    correct, task = row["correct_answer"], row["task"]
-    hints = [h for h in ans.hint_steps if not leaks_answer(h, correct, task)]
-    diagnosis = ans.diagnosis if not leaks_answer(ans.diagnosis, correct, task) else ""
-    check = ans.check_question if not leaks_answer(ans.check_question, correct, task) else ""
-    return TutorAnswer(diagnosis, hints, check)
 
 
 # ---------------------------------------------------------------- бэкенды
@@ -181,25 +172,35 @@ class HFBackend:
                                      skip_special_tokens=True)
 
 
-class LlamaCppBackend:
-    """llama-server внутри Docker-образа (OpenAI-совместимый /v1/chat/completions)."""
+SCHEMA = {
+    "type":"object", "additionalProperties":False,
+    "required":["diagnosis","hint_steps","check_question"],
+    "properties":{
+        "diagnosis":{"type":"string"}, "check_question":{"type":"string"},
+        "hint_steps":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"string"}}
+    }
+}
 
+
+class LlamaCppBackend:
     def __init__(self):
         import requests
-
         self.requests = requests
-        self.url = os.getenv("LLAMA_URL", "http://127.0.0.1:8081") + "/v1/chat/completions"
-        self.max_tokens = int(os.getenv("MAX_NEW_TOKENS", "256"))
+        self.url = os.getenv("LLAMA_URL","http://127.0.0.1:8081")+"/v1/chat/completions"
+        self.max_tokens = int(os.getenv("MAX_NEW_TOKENS","220"))
 
-    def generate(self, row: dict, fewshot: list[dict]) -> str:
-        resp = self.requests.post(self.url, timeout=60, json={
-            "messages": build_messages(row, fewshot),
-            "temperature": 0, "max_tokens": self.max_tokens,
-            # Qwen3.5 по умолчанию «думает» перед ответом; репетитору это не нужно
-            "chat_template_kwargs": {"enable_thinking": False},
-        })
-        resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
+    def generate(self,row,fewshot,*,timeout=7.5,retry=False):
+        try:
+            response=self.requests.post(self.url,timeout=timeout,json={
+                "messages":build_messages(row,fewshot), "cache_prompt":True,
+                "temperature":0.3 if retry else 0, "seed":43 if retry else 42,
+                "max_tokens":self.max_tokens,"chat_template_kwargs":{"enable_thinking":False},
+                "response_format":{"type":"json_schema","json_schema":{"name":"tutor","schema":SCHEMA}}
+            })
+            response.raise_for_status()
+            return response.json()["choices"][0]["message"]["content"]
+        except self.requests.exceptions.Timeout:
+            return ""
 
 
 BACKENDS = {"rule": RuleBackend, "hf": HFBackend, "llamacpp": LlamaCppBackend}
@@ -214,30 +215,52 @@ class Tutor:
 
     def answer(self, row: dict) -> tuple[TutorAnswer | None, str]:
         """Возвращает (разобранный ответ или None, сырой текст модели)."""
-        raw = self.backend.generate(row, self.fewshot)
-        parsed = parse_answer(raw)
-        if not usable(parsed, row):
-            coaching = coaching_for(row)
-            if coaching is not None:
-                diagnosis = coaching.diagnosis
-                if is_same_answer(row["student_answer"], row["correct_answer"]):
-                    confirmation = "Жауабың дұрыс." if row["language"] == "kk" else "Ответ верный."
-                    diagnosis = f"{confirmation} {diagnosis}"
-                return TutorAnswer(diagnosis, list(coaching.steps), coaching.question), raw
-            kk = row["language"] == "kk"
-            steps = {
-                "physics": ("Определи, какой закон связывает искомую величину с известными.", "Ізделетін шаманы берілген шамалармен байланыстыратын заңды анықта."),
-                "math": ("Запиши зависимость между известными величинами и неизвестной.", "Белгілі шамалар мен белгісіз шаманың арасындағы байланысты жаз."),
-                "chemistry": ("Укажи, какие вещества и величины заданы в условии.", "Шартта берілген заттар мен шамаларды атап шық."),
-                "informatics": ("Проследи, как исходные данные меняются на каждом шаге.", "Бастапқы деректердің әр қадамда қалай өзгеретінін көрсет."),
-            }
-            first = steps.get(row["subject"], ("Выдели данные из условия.", "Шарттағы деректерді анықта."))[int(kk)]
-            diagnosis = "Шешу жолыңды шартпен салыстырып көр." if kk else "Сверь свой способ решения с условием."
-            if row["student_answer"].strip() == row["correct_answer"].strip():
-                diagnosis = "Жауабың дұрыс." if kk else "Ответ верный."
-            parsed = TutorAnswer(
-                diagnosis,
-                [first, "Таңдаған тәсіліңді қолданып, нәтижені тексер." if kk else "Примени выбранный способ и проверь результат по условию."],
-                "Нәтижең шартқа сай екенін қалай тексересің?" if kk else "Как проверить, что твой результат удовлетворяет условию?")
-
-        return parsed, raw
+        deadline = time.monotonic()+7.8
+        raw = self.backend.generate(row,self.fewshot)
+        answer = parse_answer(raw)
+        if isinstance(self.backend,LlamaCppBackend) and (answer is None or any(
+            not safe_part(p,row) for p in [answer.diagnosis,*answer.hint_steps,answer.check_question]
+        )):
+            remaining = deadline-time.monotonic()
+            if remaining > 2:
+                revised = self.backend.generate(row,self.fewshot,timeout=remaining,retry=True)
+                replacement = parse_answer(revised)
+                if replacement:
+                    answer,raw = replacement,revised
+        kk = row["language"]=="kk"
+        coaching = coaching_for(row)
+        generic = (
+            ("Шешу тәсіліңді есептің шартымен салыстыр.",
+             ["Берілген және ізделетін шамаларды ажырат.","Таңдаған ережеңнің қолданылу шартын тексер."],
+             "Нәтиженің шартқа сай екенін қалай тексересің?")
+            if kk else
+            ("Сверь выбранный способ с условием задачи.",
+             ["Выдели известные данные и то, что нужно найти.","Проверь условия применения выбранного правила."],
+             "Как проверить результат по исходному условию?")
+        )
+        diagnosis,steps,question = generic
+        if coaching:
+            if not unsafe_feedback(coaching.diagnosis,row):
+                diagnosis=coaching.diagnosis
+            steps=[p for p in coaching.steps if not unsafe_feedback(p,row)]+list(steps)
+            if not unsafe_feedback(coaching.question,row):
+                question=coaching.question
+        correct=is_same_answer(row["student_answer"],row["correct_answer"])
+        if answer and safe_part(answer.diagnosis,row):
+            # A model's speculative diagnosis cannot override an independently correct verdict.
+            if not correct and not re.search(r"ответ верный|ответ правильный|жауабың дұрыс[.!]",answer.diagnosis,re.I):
+                diagnosis=answer.diagnosis
+        if correct:
+            diagnosis=("Жауабың дұрыс. " if kk else "Ответ верный. ")+diagnosis
+        kept=[]
+        for part in (answer.hint_steps if answer else []):
+            if safe_part(part,row) and part not in kept:
+                kept.append(part)
+        for step in steps:
+            if len(kept)>=2:
+                break
+            if step not in kept and not unsafe_feedback(step,row):
+                kept.append(step)
+        if answer and answer.check_question.endswith("?") and safe_part(answer.check_question,row):
+            question=answer.check_question
+        return TutorAnswer(diagnosis,kept[:4],question),raw

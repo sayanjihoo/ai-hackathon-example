@@ -1,0 +1,44 @@
+name: Phase one offline benchmark
+on:
+  push:
+    branches: [phase-one-tutor]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tests
+      - name: Verify model and build
+        run: |
+          mkdir -p models
+          curl -fsSL --retry 2 https://github.com/sayanjihoo/ai-hackathon-example/releases/download/hackathon-v2/model.gguf -o models/model.gguf
+          echo 'a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43  models/model.gguf' | sha256sum -c
+          docker build -t tutor-candidate .
+      - name: Start isolated model
+        run: |
+          docker run -d --name tutor --network none --cpus=4 --memory=8g --memory-swap=8g --read-only --tmpfs /tmp:size=512m tutor-candidate
+          for i in $(seq 1 60); do
+            if docker exec tutor curl -fsS http://localhost:8000/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Full benchmark
+        run: |
+          docker run --rm --network container:tutor -v "$PWD:/workspace" -w /workspace --entrypoint python3 tutor-candidate -m bench.run_bench --url http://127.0.0.1:8000 --examples 0
+          python - <<'PY'
+          import json
+          m=json.load(open('bench_results.json'))['metrics']
+          print(m)
+          assert m['records']==100 and m['json_ok']==1 and m['leak']==0 and m['lang_ok']==1 and m['latency_avg_s']<=10
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-benchmark
+          path: |
+            bench_results.json
+            BENCH_REPORT.md
