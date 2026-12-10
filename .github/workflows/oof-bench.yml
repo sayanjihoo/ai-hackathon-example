@@ -1,0 +1,67 @@
+name: Paired offline Qwen benchmark
+on:
+  push:
+    branches: [oof-sft-candidate]
+    paths: ['.github/workflows/oof-bench.yml']
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: hackathon-v2
+          path: baseline
+      - name: Collect official baseline
+        run: |
+          mkdir -p baseline/models candidate/models results
+          cmp candidate/data/check.csv baseline/data/check.csv
+          curl -fsSL --retry 3 https://github.com/sayanjihoo/ai-hackathon-example/releases/download/hackathon-v2/model.gguf -o baseline/models/model.gguf
+          echo 'a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43  baseline/models/model.gguf' | sha256sum -c
+          python -m pip install kagglehub tokenizers
+          curl -fsSL --retry 2 https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/2fc06364715b967f1860aea9cf38778875588b17/tokenizer.json -o tokenizer.json
+      - name: Evaluate both systems sequentially
+        run: |
+          for variant in baseline candidate; do
+            if [ "$variant" = candidate ]; then
+              python - <<'PY'
+          import hashlib,json,kagglehub,shutil,time
+          from pathlib import Path
+          slug='sayan2009/metod-oof-sft/versions/1'
+          for attempt in range(25):
+              try:
+                  meta=json.loads(Path(kagglehub.notebook_output_download(slug,path='run.json')).read_text())
+                  break
+              except Exception as exc:
+                  print(type(exc).__name__,flush=True)
+                  if attempt==24: raise
+                  time.sleep(45)
+          assert meta['commit']=='28840cfad9b7d09fa71c8d640d8bf51e29be6e05' and meta['samples']>16
+          model=Path(kagglehub.notebook_output_download(slug,path='model.gguf'))
+          with model.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==meta['sha256']
+          shutil.copyfile(model,'candidate/models/model.gguf')
+          Path('results/training.json').write_text(json.dumps(meta))
+          PY
+            fi
+            docker build -t tutor-$variant "$variant"
+            docker run -d --name tutor --network none --cpus=4 --memory=8g --memory-swap=8g --read-only --tmpfs /tmp:size=512m tutor-$variant
+            for i in $(seq 1 60); do
+              if docker exec tutor curl -fsS http://localhost:8000/health; then break; fi
+              sleep 1
+            done
+            docker run --rm --network container:tutor -v "$PWD/$variant:/workspace" -w /workspace --entrypoint python3 tutor-$variant -m bench.run_bench --url http://127.0.0.1:8000 --examples 0
+            docker stop tutor && docker rm tutor
+            cp "$variant/BENCH_REPORT.md" "results/$variant.md"
+            cp "$variant/bench_results.json" "results/$variant.json"
+            python candidate/tools/score_open.py "results/$variant.md" tokenizer.json > "results/$variant-speed.json"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paired-results
+          path: results
