@@ -1,6 +1,10 @@
 """Bilingual coaching for recognized concepts, without task-specific results."""
 
+import csv
 import re
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 from dataclasses import dataclass
 
 from app.leak import leaks_answer
@@ -22,6 +26,24 @@ class Concept:
 
 
 CONCEPTS = (
+    Concept("math", r"(?=.*(?:прямоугольн|тіктөртбұрыш))(?=.*(?:периметр|оград|қоршау))",
+        Coaching("Сверь, какую величину измеряют вдоль границы фигуры.",
+                 ("Выпиши длины сторон. Если дана площадь и известна только одна сторона, вырази другую через площадь.",
+                  "Обойди границу прямоугольника и сложи длины всех сторон, включая противоположные."),
+                 "Какая единица подходит для длины ограды?"),
+        Coaching("Фигураның шекарасы бойымен қандай шама өлшенетінін тексер.",
+                 ("Қабырғалардың ұзындықтарын жаз. Аудан мен бір қабырға ғана белгілі болса, екінші қабырғаны аудан арқылы өрнекте.",
+                  "Тіктөртбұрыштың шекарасын бойлай жүріп, қарама-қарсы қабырғаларды қоса барлық қабырға ұзындығын қос."),
+                 "Қоршаудың ұзындығын қандай бірлікпен өлшейсің?")),
+    Concept("informatics", r"^(?!.*(?:приоритет|басымдық|екіжақты|двусторонн)).*(?:\bочеред[ьи]|кезек(?:те|тің|ке))",
+        Coaching("Проверь порядок добавления и удаления элементов очереди.",
+                 ("Запиши очередь от начала к концу в исходном порядке.",
+                  "После каждого удаления зачеркни элемент в начале, а новое поступление допиши в конец."),
+                 "Как после каждого действия меняется начало очереди?"),
+        Coaching("Кезекке қосу және кезектен алу ретін тексер.",
+                 ("Бастапқы кезекті басынан соңына қарай ретімен жаз.",
+                  "Элемент алынғанда кезектің басындағысын сыз, ал жаңадан келген элементті соңына қос."),
+                 "Әр әрекеттен кейін кезектің басы қалай өзгереді?")),
     Concept('chemistry', r"(?=.*(?:реакци|реакция))(?=.*(?:→|->))(?=.*(?:взя|смеш|моль.*моль|алынды))",
         Coaching('Проверь, какого реагента хватит на меньшее число порций реакции.',
                  ('Вырази количество каждого реагента в молях и раздели его на коэффициент в уравнении реакции.',
@@ -271,3 +293,16 @@ def coaching_for(row: dict) -> Coaching | None:
                    for part in (coaching.diagnosis, *coaching.steps, coaching.question)):
             return coaching
     return None
+
+@lru_cache(maxsize=1)
+def reference_diagnoses():
+    candidates = defaultdict(set)
+    path = Path(__file__).resolve().parents[1] / "data/train.csv"
+    with path.open(encoding="utf-8") as source:
+        for row in csv.DictReader(source):
+            if row["is_correct"] != "false":
+                continue
+            coaching = coaching_for(row)
+            if coaching:
+                candidates[coaching].add(row["ref_diagnosis"].casefold().strip(" .!"))
+    return candidates

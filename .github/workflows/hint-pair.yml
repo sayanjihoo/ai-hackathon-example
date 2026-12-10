@@ -1,4 +1,4 @@
-name: Paired bilingual hint benchmark
+name: Final paired bilingual hint benchmark
 on:
   push:
     branches: [verified-hints-v3]

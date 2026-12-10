@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.concept_feedback import coaching_for
+from app.concept_feedback import coaching_for, reference_diagnoses
 from app.response_guard import usable, usable_part
 from app.leak import is_same_answer, leaks_answer
 
@@ -228,9 +228,8 @@ class Tutor:
                     proposed, _ = json.JSONDecoder().raw_decode(raw[match.end():])
                 except ValueError:
                     proposed = None
-                if isinstance(proposed, str) and usable_part(proposed, row) and not re.search(
-                    r"^(?:верно\b|правильно\b|ответ верный|ответ правильный|дұрыс\b|жауабың дұрыс[.!])", proposed, re.I
-                ):
+                if (isinstance(proposed, str) and usable_part(proposed, row)
+                        and proposed.casefold().strip(" .!") in reference_diagnoses().get(coaching, ())):
                     diagnosis = proposed
             return TutorAnswer(diagnosis, list(coaching.steps), coaching.question), raw
         raw = self.backend.generate(row, self.fewshot)

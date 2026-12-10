@@ -19,4 +19,4 @@ class HintRouting(unittest.TestCase):
             answer,_=Tutor('llamacpp').answer(row)
             self.assertTrue(generate.call_args.kwargs['diagnosis_only'])
             self.assertEqual(answer.hint_steps,list(coaching_for(row).steps))
-            self.assertEqual(answer.diagnosis,'Проверь шкалу температуры.')
+            self.assertEqual(answer.diagnosis,coaching_for(row).diagnosis)
