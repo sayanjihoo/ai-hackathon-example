@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN: '48567899777'
-      TESTED: e5d297855741b9f114a9b39b4dcbacbf8f7b44a0
+      RUN: '48582157394'
+      TESTED: 05a1a69960beca2743d705a09041e9ea4d8af435
       MODEL: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
     steps:
       - uses: actions/checkout@v4
@@ -24,20 +24,20 @@ jobs:
           test "$(gh run view "$RUN" --json conclusion --jq .conclusion)" = success
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = "$TESTED"
           git diff --exit-code "$TESTED" HEAD -- app docker Dockerfile requirements.txt data prompts kaggle bench
-          gh run download "$RUN" --name chemistry-pair --dir "$RUNNER_TEMP/pair"
+          gh run download "$RUN" --name final-v6-pair --dir "$RUNNER_TEMP/pair"
           cmp BENCH_REPORT.md "$RUNNER_TEMP/pair/candidate-check.md"
           python - <<'PY'
           import os,json
           from pathlib import Path
           d=Path(os.environ['RUNNER_TEMP'])/'pair'
-          for test,n in [('check',100),('fresh',14)]:
+          for test,n in [('check',100),('fresh',32)]:
               a,b=(json.loads((d/f'{v}-{test}.json').read_text())['metrics'] for v in ('candidate','baseline'))
               assert a['records']==b['records']==n
               assert a['leak']==0 and a['json_ok']==a['lang_ok']==1
               assert a['latency_avg_s']<=b['latency_avg_s']
           PY
-          gh release download hackathon-v4 -p model.gguf
+          gh release download hackathon-v5 -p model.gguf
           echo "$MODEL  model.gguf" | sha256sum -c
       - name: Publish model, official report and bilingual evaluation
         run: |
-          gh release create hackathon-v5 model.gguf BENCH_REPORT.md experiments/chemistry/RESULTS.md --target "$GITHUB_SHA" --title 'hackathon-v5 — подсказки по химии' --notes-file experiments/chemistry/RESULTS.md
+          gh release create hackathon-v6 model.gguf BENCH_REPORT.md experiments/final/RESULTS.md --target "$GITHUB_SHA" --title 'hackathon-v6 — подсказки по четырём предметам' --notes-file experiments/final/RESULTS.md
