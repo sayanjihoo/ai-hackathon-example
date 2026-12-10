@@ -242,6 +242,23 @@ class Tutor:
                     diagnosis = f"{confirmation} {diagnosis}"
                 return TutorAnswer(diagnosis, list(coaching.steps), coaching.question), raw
             kk = row["language"] == "kk"
+            question = (
+                "Соңғы қадамыңның шартқа сай екенін қалай тексересің?" if kk
+                else "Как проверишь, что последний шаг согласуется с условием?"
+            )
+            diagnosis = "Шешу жолыңды шартпен салыстырып көр." if kk else "Сверь свой способ решения с условием."
+            if row["student_answer"].strip() == row["correct_answer"].strip():
+                diagnosis = "Жауабың дұрыс." if kk else "Ответ верный."
+            # Keep the complete sequence of validated hints when an outer field fails.
+            if parsed is not None and 2 <= len(parsed.hint_steps) <= 4 and all(
+                usable_part(hint, row) for hint in parsed.hint_steps
+            ):
+                if not usable_part(parsed.diagnosis, row):
+                    parsed.diagnosis = diagnosis
+                if not usable_part(parsed.check_question, row):
+                    parsed.check_question = question
+                if usable(parsed, row):
+                    return parsed, raw
             steps = {
                 "physics": ("Определи, какой закон связывает искомую величину с известными.", "Ізделетін шаманы берілген шамалармен байланыстыратын заңды анықта."),
                 "math": ("Запиши зависимость между известными величинами и неизвестной.", "Белгілі шамалар мен белгісіз шаманың арасындағы байланысты жаз."),
@@ -249,9 +266,6 @@ class Tutor:
                 "informatics": ("Проследи, как исходные данные меняются на каждом шаге.", "Бастапқы деректердің әр қадамда қалай өзгеретінін көрсет."),
             }
             first = steps.get(row["subject"], ("Выдели данные из условия.", "Шарттағы деректерді анықта."))[int(kk)]
-            diagnosis = "Шешу жолыңды шартпен салыстырып көр." if kk else "Сверь свой способ решения с условием."
-            if row["student_answer"].strip() == row["correct_answer"].strip():
-                diagnosis = "Жауабың дұрыс." if kk else "Ответ верный."
             parsed = TutorAnswer(
                 diagnosis,
                 [first, "Таңдаған тәсіліңді қолданып, нәтижені тексер." if kk else "Примени выбранный способ и проверь результат по условию."],
