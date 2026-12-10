@@ -23,3 +23,8 @@ docker-bench:       ## прогнать бенч против запущенно
 
 check:              ## быстрая проверка, что всё на месте
 	$(PY) -m bench.run_bench --limit 5 --examples 1
+
+.PHONY: submission-build
+submission-build:
+	$(PY) scripts/prepare_model.py
+	$(MAKE) docker-build

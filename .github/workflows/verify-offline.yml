@@ -1,0 +1,34 @@
+name: Verify released tutor from clean checkout
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/prepare_model.py', '.github/workflows/verify-offline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make submission-build
+      - name: Check both languages without an external network
+        run: |
+          docker run -d --name tutor --network none --cpus=4 --memory=8g --memory-swap=8g --read-only --tmpfs /tmp:size=512m ai-tutor:dev
+          for i in $(seq 1 90); do
+            if docker exec tutor curl -fsS http://localhost:8000/health; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import csv, json, subprocess
+          with open('data/check.csv') as source:
+              rows = {r['id']: r for r in csv.DictReader(source)}
+          for i in ('20', '78'):
+              row = rows[i]
+              query = {k: row[k] for k in ('subject','language','task','student_answer','correct_answer')}
+              raw = subprocess.check_output(['docker','exec','-i','tutor','curl','-fsS','http://localhost:8000/tutor','-H','Content-Type: application/json','--data-binary','@-'],input=json.dumps(query).encode())
+              answer = json.loads(raw)
+              assert answer['diagnosis'] and 2 <= len(answer['hint_steps']) <= 4 and answer['check_question']
+              print(row['language'], answer['hint_steps'][0])
+          PY
