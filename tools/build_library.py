@@ -33,9 +33,7 @@ def evaluate(train, test):
     return [len(test), accepted, correct, statistics.median(times)]
 
 
-def main():
-    train = rows("data/train.csv")
-    random.Random(26).shuffle(train)
+def library_from(train):
     library = defaultdict(lambda: defaultdict(list))
     for row in train:
         if not unsafe(row["ref_diagnosis"], row):
@@ -58,7 +56,7 @@ def main():
                 by_diagnosis, key=lambda d: (-len(by_diagnosis[d]), len(d), d)
             )
             record[lang] = {
-                "description": ordered[0] if ordered else curated[label][lang],
+                "description": ordered[0] if ordered else curated.get(label, {}).get(lang),
                 "train_example_ids": [
                     r["id"]
                     for r in train
@@ -66,6 +64,13 @@ def main():
                 ][:3],
             }
         out[label] = record
+    return out
+
+
+def main():
+    train = rows("data/train.csv")
+    random.Random(26).shuffle(train)
+    out=library_from(train)
     Path("assets").mkdir(exist_ok=True)
     Path("assets/misconceptions.json").write_text(
         json.dumps(out, indent=2, ensure_ascii=False) + "\n"

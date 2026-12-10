@@ -71,7 +71,10 @@ def load_fewshot(path: Path | None = None, k: int = 2) -> list[dict]:
 
 
 def user_message(row: dict) -> str:
-    guide = guidance_for(row)
+    return format_user(row, guidance_for(row))
+
+
+def format_user(row, guide):
     context = ""
     if guide:
         context = "\nГипотеза для проверки: " + guide[0]

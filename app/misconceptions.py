@@ -123,13 +123,18 @@ def guidance(subject, language, task, student, correct):
         student_answer=student,
         correct_answer=correct,
     )
-    index, library, examples = resources()
+    return guidance_from(row, *resources())
+
+
+def guidance_from(row, index, library, examples):
+    from app.firewall import unsafe
+    language = row["language"]
     label = index.predict(row)
     if label is None:
         return None
     entry = library[label][language]
     description = entry["description"]
-    if unsafe(description, row) or re.search(r"\d", description):
+    if not description or unsafe(description, row) or re.search(r"\d", description):
         return None
     # Exemplars are teaching actions only. Copy no task, pupil answer, or numeric correction.
     for id_ in entry["train_example_ids"]:
