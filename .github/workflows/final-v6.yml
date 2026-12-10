@@ -1,4 +1,4 @@
-name: Final chemistry transfer against v5
+name: Final cross-subject transfer against v5
 on:
   push:
     branches: [final-bench-v6]
