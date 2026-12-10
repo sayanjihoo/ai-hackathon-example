@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.leak import leaks_answer
+from app.spoken import states_result
 
 
 def words(text):
@@ -31,7 +32,7 @@ NUMBER_PHRASE = re.compile(
     r"\b(?:ноль|нул[ьюя]|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|"
     r"двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто|сто|"
     r"нөл|бір|екі|үш|төрт|бес|алты|жеті|сегіз|тоғыз|он|жиырма|отыз|қырық|елу|алпыс|жетпіс|сексен|тоқсан|жүз)"
-    r"\s+(?:метр|сантиметр|километр|килограмм|грамм|секунд|сағат|минут|процент|пайыз|байт|бит|градус|моль)\w*\b", re.I
+    r"\s+(?:км/ч|км/сағ|м/с|км|см|кг|метр|сантиметр|километр|килограмм|грамм|секунд|сағат|минут|процент|пайыз|байт|бит|градус|моль)\w*\b", re.I
 )
 
 SPOKEN_RESULT = re.compile(
@@ -55,7 +56,8 @@ def usable_part(part, row):
     tokens = words(part)
     lex = markers()
     return bool(tokens & lex[lang] and not tokens & lex[other]
-                and not suspicious_prose(part) and not re.search(r"\d", part) and not leaks_answer(part, row["correct_answer"]))
+                and not suspicious_prose(part) and not states_result(part, row["correct_answer"])
+                and not re.search(r"\d", part) and not leaks_answer(part, row["correct_answer"]))
 
 
 def usable(answer, row):

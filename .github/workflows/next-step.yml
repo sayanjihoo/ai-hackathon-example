@@ -1,4 +1,4 @@
-name: Fresh tasks against submission v3
+name: Final fresh tasks against submission v3
 on:
   push:
     branches: [next-step-v4]

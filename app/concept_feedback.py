@@ -8,6 +8,7 @@ from pathlib import Path
 from dataclasses import dataclass
 
 from app.leak import leaks_answer
+from app.spoken import states_result
 
 
 @dataclass(frozen=True)
@@ -325,7 +326,7 @@ def coaching_for(row: dict) -> Coaching | None:
         if row["subject"] != concept.subject or not re.search(concept.cue, task, re.S):
             continue
         coaching = concept.kk if row["language"] == "kk" else concept.ru
-        if not any(leaks_answer(part, row["correct_answer"])
+        if not any(leaks_answer(part, row["correct_answer"]) or states_result(part, row["correct_answer"])
                    for part in (coaching.diagnosis, *coaching.steps, coaching.question)):
             return coaching
     return None
