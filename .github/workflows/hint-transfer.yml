@@ -1,0 +1,50 @@
+name: Additional bilingual transfer benchmark
+on:
+  push:
+    branches: [verified-hints-v3]
+    paths: ['.github/workflows/hint-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: hackathon-v2
+          path: baseline
+      - name: Build and compare the two offline services
+        run: |
+          mkdir -p results baseline/models candidate/models
+          curl -fsSL --retry 3 https://github.com/sayanjihoo/ai-hackathon-example/releases/download/hackathon-v2/model.gguf -o baseline/models/model.gguf
+          echo 'a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43  baseline/models/model.gguf' | sha256sum -c
+          cp baseline/models/model.gguf candidate/models/
+          mkdir -p baseline/experiments/hints
+          cp candidate/experiments/hints/extra.csv baseline/experiments/hints/
+          cmp baseline/data/check.csv candidate/data/check.csv
+          for v in baseline candidate; do
+            docker build -t tutor-$v $v
+            docker run -d --name tutor --network none --cpus=4 --memory=8g --memory-swap=8g --read-only --tmpfs /tmp:size=512m tutor-$v
+            for i in $(seq 1 60); do
+              if docker exec tutor curl -fsS http://localhost:8000/health; then break; fi
+              sleep 1
+            done
+            docker exec tutor curl -fsS http://localhost:8000/health
+            for set in extra; do
+              csv=data/check.csv
+              if [ "$set"  = extra ]; then csv=experiments/hints/extra.csv; fi
+              docker run --rm --network container:tutor -v "$PWD/$v:/workspace" -w /workspace --entrypoint python3 tutor-$v -m bench.run_bench --url http://127.0.0.1:8000 --csv "$csv" --examples 0
+              cp "$v/bench_results.json" "results/$v-$set.json"
+              cp "$v/BENCH_REPORT.md" "results/$v-$set.md"
+            done
+            docker stop tutor && docker rm tutor
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hint-transfer
+          path: results
