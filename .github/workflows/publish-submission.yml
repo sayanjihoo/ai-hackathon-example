@@ -12,8 +12,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN: '48506584014'
-      TESTED: 60acfd3cb22300408a5c9e2c51d483d605676a29
+      RUN: '48519669707'
+      TESTED: 9c067e1debfbcd0725b29c66ea2e0ac0e550c870
       MODEL: a40a8d67da47f002a6537e1d392d566f3d7f7260da2de74e13faeebae82feb43
     steps:
       - uses: actions/checkout@v4
@@ -24,20 +24,20 @@ jobs:
           test "$(gh run view "$RUN" --json conclusion --jq .conclusion)" = success
           test "$(gh run view "$RUN" --json headSha --jq .headSha)" = "$TESTED"
           git diff --exit-code "$TESTED" HEAD -- app docker Dockerfile requirements.txt data prompts kaggle bench
-          gh run download "$RUN" --name hint-pair --dir "$RUNNER_TEMP/pair"
+          gh run download "$RUN" --name next-step-pair --dir "$RUNNER_TEMP/pair"
           cmp BENCH_REPORT.md "$RUNNER_TEMP/pair/candidate-check.md"
           python - <<'PY'
           import os,json
           from pathlib import Path
           d=Path(os.environ['RUNNER_TEMP'])/'pair'
-          for test,n in [('check',100),('transfer',16),('new',24),('extra',12)]:
+          for test,n in [('check',100),('fresh',16),('holdout',12)]:
               a,b=(json.loads((d/f'{v}-{test}.json').read_text())['metrics'] for v in ('candidate','baseline'))
               assert a['records']==b['records']==n
               assert a['leak']==0 and a['json_ok']==a['lang_ok']==1
               assert a['latency_avg_s']<=b['latency_avg_s']
           PY
-          gh release download hackathon-v2 -p model.gguf
+          gh release download hackathon-v3 -p model.gguf
           echo "$MODEL  model.gguf" | sha256sum -c
       - name: Publish model, official report and bilingual evaluation
         run: |
-          gh release create hackathon-v3 model.gguf BENCH_REPORT.md experiments/hints/RESULTS.md --target "$GITHUB_SHA" --title 'hackathon-v3 — проверенные предметные подсказки' --notes-file experiments/hints/RESULTS.md
+          gh release create hackathon-v4 model.gguf BENCH_REPORT.md experiments/next-step/RESULTS.md --target "$GITHUB_SHA" --title 'hackathon-v4 — проверенные предметные подсказки' --notes-file experiments/next-step/RESULTS.md
