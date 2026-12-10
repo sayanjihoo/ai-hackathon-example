@@ -5,7 +5,7 @@ from app.response_guard import suspicious_prose, usable_part
 
 class NewConceptTests(unittest.TestCase):
     def test_foreign_scripts_and_answers_in_units(self):
-        for x in ('Проверь 最短 путь.', 'Салыстыр: output value.', 'Получится тридцать шесть километров в час.', 'Мәні он метр болады.'):
+        for x in ('Проверь 最短 путь.', 'Салыстыр: output value.', 'Получится тридцать шесть километров в час.', 'Мәні он метр болады.', 'Ответ равен десяти.', 'Жауабы — он алты.'):
             self.assertTrue(suspicious_prose(x), x)
         for x in ('Сверь массу с величиной m.', 'Теңдеудегі cos белгісін тексер.'):
             self.assertFalse(suspicious_prose(x), x)

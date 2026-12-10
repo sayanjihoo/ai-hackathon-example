@@ -34,9 +34,15 @@ NUMBER_PHRASE = re.compile(
     r"\s+(?:метр|сантиметр|километр|килограмм|грамм|секунд|сағат|минут|процент|пайыз|байт|бит|градус|моль)\w*\b", re.I
 )
 
+SPOKEN_RESULT = re.compile(
+    r"\b(?:рав(?:ен|на|но)|составляет|получится|ответ\s*[:—-]?|жауап\s*[:—-]?|жауабы\s*[:—-]?|мәні\s*[:—-]?)\s+"
+    r"(?:минус\s+|плюс\s+)?(?:нул|нол|один|одн|дв[ауе]|двух|тр[иеё]|четыр|пят|шес|сем|вос|девя|деся|"
+    r"двадц|тридц|сорок|пятьдесят|сто|сот|тысяч|нөл|бір|екі|үш|төрт|бес|алты|жеті|сегіз|тоғыз|он|жиырма|отыз|қырық|елу|алпыс|жетпіс|сексен|тоқсан|жүз|мың)\w*\b", re.I
+)
+
 
 def suspicious_prose(part):
-    if NUMBER_PHRASE.search(part) or any(w.lower() not in FORMULA_WORDS for w in LATIN_WORD.findall(part)):
+    if SPOKEN_RESULT.search(part) or NUMBER_PHRASE.search(part) or any(w.lower() not in FORMULA_WORDS for w in LATIN_WORD.findall(part)):
         return True
     return any(ch.isalpha() and not unicodedata.name(ch, "").startswith(
         ("CYRILLIC", "LATIN", "GREEK", "MATHEMATICAL")

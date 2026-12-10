@@ -34,7 +34,7 @@ jobs:
               sleep 1
             done
             docker exec tutor curl -fsS http://localhost:8000/health
-            for set in fresh check; do
+            for set in holdout fresh check; do
               csv=data/check.csv
               if [ "$set" != check ]; then csv="experiments/next-step/$set.csv"; fi
               docker run --rm --network container:tutor -v "$PWD/$v:/workspace" -w /workspace --entrypoint python3 tutor-$v -m bench.run_bench --url http://127.0.0.1:8000 --csv "$csv" --examples 0
