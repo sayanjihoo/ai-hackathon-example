@@ -1,7 +1,7 @@
 name: Phase one offline benchmark
 on:
   push:
-    branches: [phase-one-tutor]
+    branches: [phase-one-tutor, phase-map-tutor]
   workflow_dispatch:
 permissions:
   contents: read

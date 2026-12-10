@@ -9,6 +9,7 @@ COPY requirements.txt .
 RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
 COPY app/ app/
+COPY assets/misconceptions.json assets/misconceptions.json
 COPY prompts/ prompts/
 COPY data/train.csv data/train.csv
 COPY models/ models/
