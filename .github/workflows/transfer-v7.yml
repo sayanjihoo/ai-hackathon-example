@@ -1,4 +1,4 @@
-name: Transfer and targeted feedback against v6
+name: Validated subject hints against v6
 on:
   push:
     branches: [final-transfer-v7]
